@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jupiter Jewellers Gold Studio</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#2a0a3d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gold Studio">
+<style>
+:root{--v:#2a0a3d;--p:#43135f;--g:#e8cf8a;--t:#fbf3df}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 50% 0,#4d1a6b,#170421 70%) fixed;color:var(--t);font:16px system-ui,sans-serif}
+main{max-width:1050px;margin:auto;padding:14px;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));align-items:start}
+h1{font:28px Georgia,serif;color:var(--g);text-align:center;margin:18px 8px 0}
+h2{font:20px Georgia,serif;color:var(--g);margin:0 0 10px}
+section{background:#ffffff0d;border:1px solid #e8cf8a66;border-radius:12px;padding:14px}
+input,select,button{font:inherit;padding:11px;border-radius:8px;border:1px solid var(--g);background:var(--v);color:var(--t);max-width:100%}
+input,select{width:100%;margin:4px 0 8px}
+button{background:var(--g);color:#2a0a3d;font-weight:600;margin:3px;cursor:pointer}
+.r{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.r div{background:var(--p);border-radius:8px;padding:10px;text-align:center}
+.r b{display:block;font:26px Georgia,serif;color:var(--g)}
+canvas{width:100%;height:auto;max-height:80vh;object-fit:contain}
+.th{display:flex;flex-wrap:wrap;gap:6px}
+.th img{width:72px;height:72px;object-fit:cover;border-radius:6px}
+.th span{position:relative}.th span button{position:absolute;top:0;right:0;padding:0 7px;margin:0}
+small{opacity:.8}
+</style>
+</head>
+<body>
+<h1>Jupiter Jewellers Gold Studio</h1>
+<main>
+<section>
+<h2>Gold price</h2>
+<p><b id="badge"></b><br><small id="info"></small></p>
+<button id="refresh">Refresh live price</button>
+<label><p>Manual price (USD per troy ounce)</p><input id="usd" type="number" inputmode="decimal" step="0.01"></label>
+<button id="setm">Use manual price</button>
+<p>Add AED per gram</p>
+<div class="r"><label>24K + AED<input id="add0" type="number" inputmode="decimal" step="0.01" placeholder="0.00"></label><label>22K + AED<input id="add1" type="number" inputmode="decimal" step="0.01" placeholder="0.00"></label><label>21K + AED<input id="add2" type="number" inputmode="decimal" step="0.01" placeholder="0.00"></label><label>18K + AED<input id="add3" type="number" inputmode="decimal" step="0.01" placeholder="0.00"></label></div>
+<div class="r" id="rates"></div>
+</section>
+<section>
+<h2>Poster</h2>
+<select id="fmt"><option value="1920">Story / Status / Reels 1080×1920</option><option value="1350">Instagram portrait 1080×1350</option><option value="1080">Square 1080×1080</option></select>
+<canvas id="cv"></canvas>
+<button id="gen">Generate new poster</button>
+<p>Download:</p>
+<button data-h="1920" data-n="instagram-story">Instagram story / Reels</button>
+<button data-h="1920" data-n="whatsapp-status">WhatsApp status</button>
+<button data-h="1350" data-n="instagram-feed">Instagram feed</button>
+<button data-h="1080" data-n="square">Square</button>
+</section>
+<section>
+<h2>Jewellery photos</h2>
+<input id="file" type="file" accept="image/*" multiple>
+<div class="th" id="thumbs"></div>
+<small>Upload your own necklaces, bridal sets, bangles, rings and earrings. With no photos, the poster shows a simple gold drawing.</small>
+</section>
+<section>
+<h2>Previous posters</h2><select id="gal"></select>
+<h2>Rate history</h2><div id="hist"></div>
+</section>
+<section>
+<h2>Settings</h2>
+<label>Address<input id="addr"></label>
+<label>WhatsApp<input id="wa"></label>
+<label>Instagram<input id="ig"></label>
+<label>Auto refresh<select id="every"><option value="0">Off</option><option value="1">1 minute</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="60">1 hour</option></select></label>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+let S=Object.assign({mode:'live',price:0,stamp:0,src:'',add:0,every:5,photo:0,addr:'Kuwait Hospital Road, Ras Al Khaimah, UAE',wa:'050 475 8421',ig:'@Jupiter_jewellers_Rak'},load('jj',{}));
+let photos=load('jjp',[]),hist=load('jjh',[]),gal=load('jjg',[]),imgs={},failed=false,timer;
+
+function calc(u,a=0){const k=u*13.7628/116.64;const n=i=>Array.isArray(a)?a[i]:a;return[['24K',k+n(0)],['22K',k*.92+n(1)],['21K',k*.875+n(2)],['18K',k*.75+n(3)]]}
+const when=t=>new Date(t).toLocaleString('en-GB',{timeZone:'Asia/Dubai',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:true});
+const state=()=>S.mode=='manual'?'MANUAL':(failed||Date.now()-S.stamp>36e5)?'OLD – not live':'LIVE';
+
+function setPrice(p,stamp,src,mode){
+ const changed=p!==S.price||mode!==S.mode;
+ Object.assign(S,{price:p,stamp,src,mode});save('jj',S);
+ if(changed){hist.unshift({p,stamp,mode,a:S.add});hist=hist.slice(0,30);save('jjh',hist)}
+ show();
+}
+async function live(){
+ $('info').textContent='Getting live price…';
+ try{
+  const r=await fetch('https://api.gold-api.com/price/XAU',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+  if(!r.ok)throw 0;
+  const d=await r.json(),t=Date.parse(d.updatedAt);
+  if(!(d.price>0)||!t)throw 0;
+  if(S.mode=='manual'&&!live.force)return show();
+  failed=false;setPrice(d.price,t,'gold-api.com','live');
+ }catch(e){failed=true;show();$('info').textContent+=' • Could not get live price. Check internet or type the price.'}
+ live.force=false;
+}
+function show(){
+ $('badge').textContent=S.price?state()+': USD '+S.price.toFixed(2):'No price yet';
+ $('info').textContent=S.price?'Source: '+S.src+' • '+when(S.stamp)+' (UAE)':'';
+ $('rates').innerHTML=S.price?calc(S.price,S.add).map(([k,v])=>`<div>${k} per gram<b>${v.toFixed(2)}</b>AED</div>`).join(''):'';
+ $('hist').innerHTML=hist.map(h=>`<p><small>${when(h.stamp)} • USD ${h.p.toFixed(2)} • 24K ${calc(h.p,h.a||0)[0][1].toFixed(2)} • ${h.mode}</small></p>`).join('');
+ $('gal').innerHTML='<option value="">Choose a saved poster</option>'+gal.map((g,i)=>`<option value="${i}">${when(g.stamp)} • USD ${g.p.toFixed(2)}</option>`).join('');
+ draw($('cv'),+$('fmt').value);
+}
+
+function draw(c,H,o){
+ o=o||{p:S.price,stamp:S.stamp,photo:S.photo,a:S.add};
+ c.width=1080;c.height=H;const x=c.getContext('2d'),tall=H==1920?100:0;
+ const bg=x.createRadialGradient(540,H/2,50,540,H/2,H*.75);bg.addColorStop(0,'#5b1f7d');bg.addColorStop(1,'#1a0428');
+ x.fillStyle=bg;x.fillRect(0,0,1080,H);
+ const gold=x.createLinearGradient(0,0,1080,H);['#b88a2e','#fff0b8','#c79a3b','#fbe29a','#a97b25'].forEach((v,i)=>gold.addColorStop(i/4,v));
+ x.strokeStyle=gold;x.lineWidth=8;x.strokeRect(24,24,1032,H-48);x.lineWidth=2;x.strokeRect(40,40,1000,H-80);
+ x.textAlign='center';
+ const text=(s,y,z,col,b)=>{x.font=(b?'bold ':'')+z+'px Georgia,serif';x.fillStyle=col||gold;x.fillText(s,540,y,960)};
+ let y=tall;
+ text('JUPITER JEWELLERS',y+112,70,0,1);text(S.addr,y+156,29,'#fbf3df');
+ text('GOLD RATE',y+228,56,0,1);text('AS OF NOW – '+(o.stamp?when(o.stamp).replace(', ',' | '):''),y+272,29,'#fbf3df');
+ const top=y+295,foot=H-tall-285,rate=foot-245,ph=rate-top-15;
+ const im=photos.length?imgs[o.photo%photos.length]:null;
+ if(im&&im.complete&&im.width){
+  const h=Math.min(ph,940),w=Math.min(940,Math.max(h*1.2,h*im.width/im.height)),px=540-w/2,py=top+(ph-h)/2;
+  const s=Math.max(w/im.width,h/im.height),sw=w/s,sh=h/s;
+  x.drawImage(im,(im.width-sw)/2,(im.height-sh)/2,sw,sh,px,py,w,h);x.lineWidth=4;x.strokeRect(px,py,w,h);
+ }else ornament(x,540,top+ph/2,Math.min(ph*.42,300),o.photo%3,gold);
+ calc(o.p,o.a||0).forEach(([k,v],i)=>{
+  const bx=70+(i%2)*480,by=rate+Math.floor(i/2)*118;
+  x.fillStyle='#14031fcc';x.fillRect(bx,by,460,104);x.lineWidth=3;x.strokeRect(bx,by,460,104);
+  x.fillStyle=gold;x.font='bold 42px Georgia,serif';x.fillText(k,bx+70,by+66);
+  x.fillStyle='#fff';x.font='bold 46px Georgia,serif';x.fillText((o.p?v.toFixed(2):'—')+' AED',bx+290,by+68,300);
+ });
+ text('WE BUY OLD GOLD',foot+35,42,0,1);
+ text('SELL YOUR OLD GOLD OR EXCHANGE IT WITH US!',foot+78,29,'#fbf3df');
+ text('BUY NOW PAY LATER WITH TABBY  •  VISA CARD ACCEPTED',foot+124,29);
+ text('FOLLOW US FOR DAILY GOLD RATE',foot+172,31,'#fbf3df',1);
+ text('WhatsApp: '+S.wa,foot+214,31);text('Instagram: '+S.ig,foot+254,31);
+}
+function ornament(x,cx,cy,r,n,g){
+ x.save();x.strokeStyle=x.fillStyle=g;
+ const dot=(a,b,s)=>{x.beginPath();x.arc(a,b,s,0,7);x.fill()},ring=(a,b,s,w)=>{x.lineWidth=w;x.beginPath();x.arc(a,b,s,0,7);x.stroke()};
+ if(n==0){for(let i=0;i<=24;i++){const a=i/24*Math.PI,px=cx+Math.cos(a)*r*1.5,py=cy-r*.6+Math.sin(a)*r;dot(px,py,r*.08);if(i>5&&i<19)dot(px,py+r*(.18+(i%2)*.08),r*.05)}dot(cx,cy+r*.8,r*.17)}
+ else if(n==1){for(let i=-1;i<2;i++){ring(cx+i*r*.7,cy,r*.75,r*.1);ring(cx+i*r*.7,cy,r*.62,3)}}
+ else{for(const s of[-1,1]){const a=cx+s*r*.7;dot(a,cy-r*.6,r*.14);ring(a,cy-r*.2,r*.22,r*.06);x.beginPath();x.moveTo(a-r*.45,cy+r*.55);x.quadraticCurveTo(a,cy-r*.35,a+r*.45,cy+r*.55);x.fill();for(let i=-2;i<3;i++)dot(a+i*r*.2,cy+r*.72,r*.07)}}
+ x.restore();
+}
+
+function loadPhotos(){
+ imgs=photos.map(s=>{const i=new Image();i.onload=()=>draw($('cv'),+$('fmt').value);i.src=s;return i});
+ $('thumbs').innerHTML=photos.map((s,i)=>`<span><img src="${s}" alt="Jewellery ${i+1}"><button data-del="${i}" aria-label="Delete photo">×</button></span>`).join('');
+}
+$('file').onchange=async e=>{
+ for(const f of e.target.files){
+  try{
+   const b=await createImageBitmap(f),s=Math.min(1,1100/Math.max(b.width,b.height)),c=document.createElement('canvas');
+   c.width=b.width*s;c.height=b.height*s;c.getContext('2d').drawImage(b,0,0,c.width,c.height);
+   photos.push(c.toDataURL('image/jpeg',.82));
+   if(!save('jjp',photos)){photos.pop();$('info').textContent='Photo storage is full. Delete some photos.';break}
+  }catch(err){$('info').textContent='Could not read that photo. Try a JPG or PNG.'}
+ }
+ e.target.value='';loadPhotos();show();
+};
+$('thumbs').onclick=e=>{const i=e.target.dataset.del;if(i!=null){photos.splice(i,1);save('jjp',photos);loadPhotos();show()}};
+$('refresh').onclick=()=>{S.mode='live';live.force=true;live()};
+$('setm').onclick=()=>{const p=+$('usd').value;if(p>0){failed=false;setPrice(p,Date.now(),'typed by owner','manual')}else $('info').textContent='Type a price above 0.'};
+$('gen').onclick=()=>{
+ if(!S.price)return;
+ S.photo=(S.photo+1)%(photos.length||3);save('jj',S);
+ gal.unshift({p:S.price,stamp:S.stamp,photo:S.photo,a:S.add});gal=gal.slice(0,20);save('jjg',gal);show();
+};
+$('gal').onchange=e=>{const g=gal[e.target.value];if(g)draw($('cv'),+$('fmt').value,g),shown=g;};
+let shown=null;
+$('fmt').onchange=()=>{draw($('cv'),+$('fmt').value,shown||undefined)};
+document.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{
+ if(!S.price)return $('info').textContent='Get or type a price first.';
+ if(!shown&&state().startsWith('OLD')){$('info').textContent='Price is old. Refresh, or type today’s price and tap Use manual price.';return scrollTo(0,0)}
+ const c=document.createElement('canvas');draw(c,+b.dataset.h,shown||undefined);
+ c.toBlob(bl=>{
+  const f=new File([bl],'jupiter-'+b.dataset.n+'.png',{type:'image/png'});
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[f]}))return navigator.share({files:[f]}).catch(()=>{});
+  const a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download='jupiter-'+b.dataset.n+'.png';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+ });
+});
+['gen','refresh','setm'].forEach(i=>$(i).addEventListener('click',()=>{shown=null;show()}));
+function schedule(){clearInterval(timer);if(+S.every)timer=setInterval(()=>S.mode=='live'&&live(),S.every*60000)}
+['addr','wa','ig','every'].forEach(k=>{$(k).value=S[k];$(k).onchange=()=>{S[k]=$(k).value;save('jj',S);schedule();show()}});
+S.add=[0,1,2,3].map(i=>Array.isArray(S.add)?S.add[i]:S.add||0);
+[0,1,2,3].forEach(i=>{const el=$('add'+i);el.value=S.add[i]||'';el.onchange=()=>{S.add=S.add.slice();S.add[i]=+el.value||0;save('jj',S);shown=null;if(S.price){hist.unshift({p:S.price,stamp:Date.now(),mode:S.mode,a:S.add});hist=hist.slice(0,30);save('jjh',hist)}show()}});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+loadPhotos();show();schedule();if(S.mode=='live')live();
+</script>
+</body>
+</html>
