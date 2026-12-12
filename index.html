@@ -10,6 +10,7 @@
 <meta name="theme-color" content="#2a0a3d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Gold Studio">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@700&family=Cinzel+Decorative:wght@700&family=Dancing+Script:wght@700&family=Mountains+of+Christmas:wght@700&family=Yatra+One&family=Berkshire+Swash&family=Lobster&family=Rozha+One&family=Great+Vibes&family=Oswald:wght@600&display=swap">
 <style>
 :root{--v:#2a0a3d;--p:#43135f;--g:#e8cf8a;--t:#fbf3df}
 *{box-sizing:border-box}
@@ -145,7 +146,7 @@ function draw(c,H,o,k=1){
  const text=(t,X,Y,z,col,f=sans,w=600,max=940)=>{x.font=w+' '+z+'px '+f;x.fillStyle=col;x.fillText(t,X,Y,max)};
  text('JUPITER JEWELLERS',540,ty,88,gold,serif,700,900);
  text(S.addr,540,ay,30,'#fff',sans,400);
- if(special)text(special,540,ay+sh,pick(52,42,34),gold,serif,700,900);
+ if(special){const[fam,wt,z,emo]=dayFont(special),spec=wt+' 48px "'+fam+'"';document.fonts.load(spec,special).catch(()=>{});text(emo+' '+special+' '+emo,540,ay+sh,Math.round(pick(52,42,34)*z),gold,'"'+fam+'",'+serif,wt,900)}
  const im=photos.length?imgs[o.photo%photos.length]:neck;
  if(im.complete&&im.width){const z=Math.min((im===neck?700:860)/im.width,nh/im.height);x.shadowColor='#0009';x.shadowBlur=25*k;x.shadowOffsetY=12*k;x.drawImage(im,540-im.width*z/2,nt+(nh-im.height*z)/2,im.width*z,im.height*z);x.shadowColor='transparent'}
  text('GOLD RATE',540,gy,gs,gold,serif,600);
@@ -170,6 +171,11 @@ function draw(c,H,o,k=1){
 }
 const C=Object.fromEntries('Purple:3f1470,Maroon:7a0d24,Royal blue:0f2f80,Navy:14224f,Midnight:181a33,Sapphire:0a4a8f,Peacock:065a73,Teal:05605a,Emerald:07603c,Bottle green:0d4426,Forest:234a18,Olive:4f5212,Black:262626,Charcoal:39393f,Slate:34465a,Wine:5e0f3c,Ruby:930c35,Red:8f1010,Crimson:a1122b,Rose:8c2b52,Magenta:85106a,Plum:571b57,Violet:52239a,Indigo:291a72,Coffee:4a2a18,Chocolate:3b1c12,Mocha:5a4034,Bronze:6b4412,Rust:7c2d0c,Burnt orange:8f4306'.split(',').map(c=>c.split(':')));
 const mix=(h,t,f)=>'#'+[0,2,4].map(i=>{const v=parseInt(h.substr(i,2),16);return Math.round(v+(t-v)*f).toString(16).padStart(2,'0')}).join('');
+function dayFont(t){
+ const m=[[/national|etihad/i,'Cinzel Decorative',700,1,'🎊'],[/eid|ramadan/i,'Aref Ruqaa',700,1.2,'🌙'],[/christmas|xmas/i,'Mountains of Christmas',700,1.2,'🎄'],[/diwali|deepavali/i,'Yatra One',400,1.1,'🪔'],[/onam/i,'Berkshire Swash',400,1.1,'🌼'],[/vishu/i,'Lobster',400,1.15,'🌼'],[/akshaya/i,'Berkshire Swash',400,1.1,'✨'],[/wedding|bridal/i,'Great Vibes',400,1.35,'💍'],[/new year/i,'Great Vibes',400,1.35,'🎉'],[/birthday/i,'Dancing Script',700,1.25,'🎂'],[/offer|sale|%|discount/i,'Lobster',400,1.1,'🔥']].find(x=>x[0].test(t));
+ return m?m.slice(1):['Dancing Script',700,1.2,'✨'];
+}
+document.fonts.addEventListener('loadingdone',()=>draw($('cv'),+$('fmt').value,shown||undefined));
 function velvet(x,H,h){
  const g=x.createRadialGradient(540,H*.4,80,540,H*.45,H*.75);
  g.addColorStop(0,'#'+h);g.addColorStop(1,mix(h,0,.75));
